@@ -1,0 +1,10 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "react-native-broadcaster": ["../src/index"],
+      "react-native-broadcaster/*": ["../src/*"]
+    }
+  }
+}
