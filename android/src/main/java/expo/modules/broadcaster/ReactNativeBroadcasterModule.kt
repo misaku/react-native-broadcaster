@@ -1,50 +1,79 @@
 package expo.modules.broadcaster
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.util.Log
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.net.URL
 
 class ReactNativeBroadcasterModule : Module() {
-  // Each module class must implement the definition function. The definition consists of components
-  // that describes the module's functionality and behavior.
-  // See https://docs.expo.dev/modules/module-api for more details about available components.
-  override fun definition() = ModuleDefinition {
-    // Sets the name of the module that JavaScript code will use to refer to the module. Takes a string as an argument.
-    // Can be inferred from module's class name, but it's recommended to set it explicitly for clarity.
-    // The module will be accessible from `requireNativeModule('ReactNativeBroadcaster')` in JavaScript.
-    Name("ReactNativeBroadcaster")
+    private var receiverList: ArrayList<BroadcastReceiver> = ArrayList()
 
-    // Sets constant properties on the module. Can take a dictionary or a closure that returns a dictionary.
-    Constants(
-      "PI" to Math.PI
-    )
+    override fun definition() = ModuleDefinition {
+        Name("ReactNativeBroadcaster")
 
-    // Defines event names that the module can send to JavaScript.
-    Events("onChange")
+        Events("onBroadcastReceived")
 
-    // Defines a JavaScript synchronous function that runs the native code on the JavaScript thread.
-    Function("hello") {
-      "Hello world! 👋"
+        Function("registerBroadcaster") { filterName: String, actionNames: String, eventName: String, category: String ->
+            val filter = IntentFilter(filterName).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                if (category.isNotEmpty()) addCategory(category)
+            }
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    Log.d("BroadcasterModule", "Broadcast recebido: ${intent?.action}")
+                    if (intent?.action == filterName) {
+                        try {
+                            val map = mutableMapOf<String, Any?>()
+                            for (actionName in actionNames.split(";")) {
+                                map[actionName] = intent.getStringExtra(actionName)
+                            }
+
+                            sendEvent("onBroadcastReceived", map)
+                        } catch (e: Exception) {
+                            Log.e("BroadcasterModule", "Erro ao emitir evento: ${e.message}")
+                        }
+                    }
+                }
+            }
+
+            appContext.reactContext?.let { context ->
+                registerSafeReceiver(context, receiver, filter)
+            }
+
+            receiverList.add(receiver)
+            receiverList.indexOf(receiver)
+        }
+
+        Function("unregisterBroadcaster") { index: Int ->
+            if (index in receiverList.indices) {
+                appContext.reactContext?.unregisterReceiver(receiverList[index])
+                receiverList.removeAt(index)
+            }
+            true
+        }
+
+        Function("sendBroadcast") { actionName: String, putExtra: String, value: String, category: String ->
+            val intent = Intent(actionName).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                if (category.isNotEmpty()) addCategory(category)
+                putExtra(putExtra, value)
+            }
+            Log.d("BroadcasterModule", "Enviando broadcast com ação: $actionName e valor: $value")
+            appContext.reactContext?.sendBroadcast(intent)
+            true
+        }
     }
 
-    // Defines a JavaScript function that always returns a Promise and whose native code
-    // is by default dispatched on the different thread than the JavaScript runtime runs on.
-    AsyncFunction("setValueAsync") { value: String ->
-      // Send an event to JavaScript.
-      sendEvent("onChange", mapOf(
-        "value" to value
-      ))
+    private fun registerSafeReceiver(context: Context, receiver: BroadcastReceiver, filter: IntentFilter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(receiver, filter)
+        }
     }
-
-    // Enables the module to be used as a native view. Definition components that are accepted as part of
-    // the view definition: Prop, Events.
-    View(ReactNativeBroadcasterView::class) {
-      // Defines a setter for the `url` prop.
-      Prop("url") { view: ReactNativeBroadcasterView, url: URL ->
-        view.webView.loadUrl(url.toString())
-      }
-      // Defines an event that the view can send to JavaScript.
-      Events("onLoad")
-    }
-  }
 }

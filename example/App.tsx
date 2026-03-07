@@ -1,73 +1,97 @@
-import { useEvent } from 'expo';
-import ReactNativeBroadcaster, { ReactNativeBroadcasterView } from 'react-native-broadcaster';
-import { Button, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useBroadcast, useBroadcastSender } from 'react-native-broadcaster';
+import type { BroadcastHookProps } from 'react-native-broadcaster';
+
+type EventProps = {
+  EXTRA_BARCODE_DECODED_DATA?: string;
+};
+
+function Home() {
+  const [barcode, setBarcode] = React.useState<string | undefined>();
+  const [timestamp, setTime] = React.useState<string>(Date.now().toString());
+
+  const config: BroadcastHookProps<EventProps> = useMemo(
+      () => ({
+        filterName: 'com.rodney.action',
+        actionNames: ['EXTRA_BARCODE_DECODED_DATA'],
+        eventName: 'RODNEY',
+        category: 'com.rodney.category',
+        fn: async (data) => {
+          setBarcode(data?.EXTRA_BARCODE_DECODED_DATA);
+          setTime(Date.now().toString());
+        },
+      }),
+      []
+  );
+
+  const { sendBroadcast } = useBroadcastSender(config);
+  useBroadcast(config);
+
+  const handleSimulation = async () => {
+    await sendBroadcast(
+        `SUCCESS EVENT ${Date.now()}`,
+        'EXTRA_BARCODE_DECODED_DATA'
+    );
+  };
+
+  const clearData = () => {
+    setBarcode(undefined);
+  };
+
+  return (
+      <View style={styles.container}>
+        <Text>{barcode || 'Aguardando Leitura'}</Text>
+        <Text>{timestamp}</Text>
+        <TouchableOpacity onPress={clearData}>
+          <Text>CLear Data</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={handleSimulation}>
+          <Text>Simulator</Text>
+        </TouchableOpacity>
+      </View>
+  );
+}
+
+function Three() {
+  const [mount, setMount] = useState(false);
+  const changeMount = () => setMount((prev) => !prev);
+  return (
+      <View style={styles.container}>
+        <Text>Three---[{Date.now()}]</Text>
+        {mount && <Home />}
+        <TouchableOpacity onPress={changeMount}>
+          <Text>{mount ? 'Unmount' : 'Mount'}</Text>
+        </TouchableOpacity>
+      </View>
+  );
+}
+
+function Two() {
+  return (
+      <View style={styles.container}>
+        <Text>Two---[{Date.now()}]</Text>
+        <Three />
+      </View>
+  );
+}
 
 export default function App() {
-  const onChangePayload = useEvent(ReactNativeBroadcaster, 'onChange');
-
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView style={styles.container}>
-        <Text style={styles.header}>Module API Example</Text>
-        <Group name="Constants">
-          <Text>{ReactNativeBroadcaster.PI}</Text>
-        </Group>
-        <Group name="Functions">
-          <Text>{ReactNativeBroadcaster.hello()}</Text>
-        </Group>
-        <Group name="Async functions">
-          <Button
-            title="Set value"
-            onPress={async () => {
-              await ReactNativeBroadcaster.setValueAsync('Hello from JS!');
-            }}
-          />
-        </Group>
-        <Group name="Events">
-          <Text>{onChangePayload?.value}</Text>
-        </Group>
-        <Group name="Views">
-          <ReactNativeBroadcasterView
-            url="https://www.example.com"
-            onLoad={({ nativeEvent: { url } }) => console.log(`Loaded: ${url}`)}
-            style={styles.view}
-          />
-        </Group>
-      </ScrollView>
-    </SafeAreaView>
+      <View style={styles.container}>
+        <Text>One---[{Date.now()}]</Text>
+        <Two />
+        <Text>One---[{Date.now()}]</Text>
+        <Two />
+      </View>
   );
 }
 
-function Group(props: { name: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.group}>
-      <Text style={styles.groupHeader}>{props.name}</Text>
-      {props.children}
-    </View>
-  );
-}
-
-const styles = {
-  header: {
-    fontSize: 30,
-    margin: 20,
-  },
-  groupHeader: {
-    fontSize: 20,
-    marginBottom: 20,
-  },
-  group: {
-    margin: 20,
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 20,
-  },
+const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#eee',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  view: {
-    flex: 1,
-    height: 200,
-  },
-};
+});
+
